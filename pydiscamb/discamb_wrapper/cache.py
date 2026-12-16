@@ -43,7 +43,9 @@ class DiscambWrapperCached(DiscambWrapper):
         cls, xrs: "structure", method: FCalcMethod, kwargs: Dict[str, str]
     ):
         atomstr = _concat_scatterer_labels(xrs)
-        unitcell = xrs.unit_cell()
+        unitcell = xrs.unit_cell().parameters()
+        space_group = str(xrs.space_group_info())
+        use_iso = tuple(xrs.scatterers().extract_use_u_iso())
         params = method.to_cache_lookup_key(xrs, kwargs)
-        key = (atomstr, unitcell, *params)
+        key = (atomstr, unitcell, space_group, use_iso, *params)
         return key
