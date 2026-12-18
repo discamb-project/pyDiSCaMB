@@ -238,7 +238,7 @@ class TestCache:
 
     @pytest.fixture(autouse=True)
     def delete_cache_on_test_start(self):
-        DiscambWrapperCached.__cache = {}
+        DiscambWrapperCached.clear_cache()
         yield
 
     @pytest.mark.parametrize(
