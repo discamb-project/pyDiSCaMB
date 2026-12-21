@@ -1,3 +1,4 @@
+from collections import OrderedDict
 from typing import TYPE_CHECKING, Dict
 
 from pydiscamb.discamb_wrapper.discamb_wrapper import (
@@ -11,8 +12,16 @@ if TYPE_CHECKING:
 
 
 class DiscambWrapperCached(DiscambWrapper):
+    """
+    A DiscambWrapper which is reused for structures with the same cache key.
 
-    __cache = {}
+    The cache holds at most `_MAX_CACHED` wrappers.
+    When it is full, the least recently used wrapper is dropped from it.
+    """
+
+    # Ordered from least to most recently used
+    __cache = OrderedDict()
+    _MAX_CACHED = 2
 
     def __init__(
         self, xrs: "structure", method: FCalcMethod = FCalcMethod.IAM, **kwargs
@@ -24,6 +33,8 @@ class DiscambWrapperCached(DiscambWrapper):
         super().__init__(xrs, method, **kwargs)
 
         self.__cache[self.__get_cache_key(xrs, method, kwargs)] = self
+        while len(self.__cache) > self._MAX_CACHED:
+            self.__cache.popitem(last=False)
 
     def __new__(cls, xrs: "structure", method: FCalcMethod = FCalcMethod.IAM, **kwargs):
         cache = cls.__check_cache(xrs, method, kwargs)
@@ -44,7 +55,10 @@ class DiscambWrapperCached(DiscambWrapper):
         cls, xrs: "structure", method: FCalcMethod, kwargs: dict[str, str]
     ):
         key = cls.__get_cache_key(xrs, method, kwargs)
-        return cls.__cache.get(key)
+        cached = cls.__cache.get(key)
+        if cached is not None:
+            cls.__cache.move_to_end(key)
+        return cached
 
     @classmethod
     def __get_cache_key(

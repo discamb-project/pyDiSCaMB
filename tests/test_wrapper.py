@@ -334,6 +334,87 @@ class TestCache:
             .data()
         )
 
+    def test_copy_shares_calculator(self, tyrosine):
+        # A copy with its own unit cell and scatterer objects
+        # must find the calculator of the original
+        from cctbx import crystal, xray
+
+        d_min = 2.0
+        w1 = DiscambWrapperCached(tyrosine, FCalcMethod.TAAM)
+        f_original = list(w1.f_calc(d_min))
+
+        # deep_copy_scatterers keeps the unit cell object, so also rebuild
+        # the crystal symmetry from its values
+        rebuilt = xray.structure(
+            crystal_symmetry=crystal.symmetry(
+                unit_cell=tyrosine.unit_cell().parameters(),
+                space_group_info=tyrosine.space_group_info(),
+            ),
+            scatterers=tyrosine.scatterers().deep_copy(),
+        )
+        assert rebuilt.unit_cell() is not tyrosine.unit_cell()
+
+        for xrs_copy in [tyrosine.deep_copy_scatterers(), rebuilt]:
+            xrs_copy.scattering_type_registry(table="electron")
+            w2 = DiscambWrapperCached(xrs_copy, FCalcMethod.TAAM)
+            assert w2 is w1
+            assert list(w2.f_calc(d_min)) == f_original
+
+    def test_iso_to_aniso_switch_is_new_calculator(self, random_structure):
+        d_min = 3.0
+        w_iso = DiscambWrapperCached(random_structure)
+
+        xrs_aniso = random_structure.deep_copy_scatterers()
+        xrs_aniso.convert_to_anisotropic()
+        xrs_aniso.scattering_type_registry(table="electron")
+        assert not any(xrs_aniso.scatterers().extract_use_u_iso())
+
+        w_aniso = DiscambWrapperCached(xrs_aniso)
+        assert w_aniso is not w_iso
+        assert (
+            pytest.approx(list(w_aniso.f_calc(d_min)), rel=0.0005)
+            == xrs_aniso.structure_factors(algorithm="direct", d_min=d_min)
+            .f_calc()
+            .data()
+        )
+
+        # Both models are still found
+        assert DiscambWrapperCached(random_structure) is w_iso
+        assert DiscambWrapperCached(xrs_aniso) is w_aniso
+
+    def test_cache_limit_keeps_most_recently_used(
+        self, random_structure, tyrosine, ethane
+    ):
+        # The references held here keep evicted wrappers alive,
+        # so identity checks cannot be fooled by a reused id
+        w_a = DiscambWrapperCached(random_structure)
+        w_b = DiscambWrapperCached(tyrosine)
+        assert w_a is not w_b
+
+        # Use the older one, so that the other is least recently used
+        assert DiscambWrapperCached(random_structure) is w_a
+
+        # A third calculator evicts the least recently used, not the oldest
+        w_c = DiscambWrapperCached(ethane)
+        assert DiscambWrapperCached(ethane) is w_c
+        assert DiscambWrapperCached(random_structure) is w_a
+        assert DiscambWrapperCached(tyrosine) is not w_b
+
+    def test_clear_cache(self, random_structure):
+        d_min = 3.0
+        w1 = DiscambWrapperCached(random_structure)
+        f_before = list(w1.f_calc(d_min))
+
+        DiscambWrapperCached.clear_cache()
+
+        w2 = DiscambWrapperCached(random_structure)
+        assert w2 is not w1
+        assert DiscambWrapperCached(random_structure) is w2
+
+        # A wrapper held elsewhere still works after clearing
+        assert list(w1.f_calc(d_min)) == f_before
+        assert list(w2.f_calc(d_min)) == f_before
+
     @pytest.mark.skipif(
         condition=sys.platform != "linux",
         reason="Needs the resource package, only available on unix",
