@@ -11,7 +11,7 @@ Building the project with the databank will **include the databank in the built 
 
 # Installation
 
-Tested on ubuntu, macOS, and windows, on python 3.9-3.12.
+Requires Python 3.11 or newer when installed with Conda, since cctbx-base nightly builds are no longer available for older versions.
 Currently (June 2025) not available as pre-built packages, manual installation instructions follow:
 
 ## Using Conda

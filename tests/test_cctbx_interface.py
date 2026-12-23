@@ -151,6 +151,30 @@ class TestResultsObjects:
         )
         assert hasattr(res, "f_calc")
 
+    def test_fcalc_and_grads_share_calculator(self, d_tyrosine, monkeypatch):
+        # One F_calc call and one gradient call for the same model
+        # must build a single calculator
+        from pydiscamb.discamb_wrapper import DiscambWrapper, DiscambWrapperCached
+
+        f_obs, d_target_d_f_calc, tyrosine = d_tyrosine
+        DiscambWrapperCached.clear_cache()
+
+        n_built = []
+        original_init = DiscambWrapper.__init__
+
+        def counting_init(self, *args, **kwargs):
+            n_built.append(1)
+            original_init(self, *args, **kwargs)
+
+        monkeypatch.setattr(DiscambWrapper, "__init__", counting_init)
+
+        CctbxFromScatterersResult(tyrosine, f_obs.set(), FCalcMethod.TAAM)
+        assert len(n_built) == 1
+        CctbxGradientsResult(
+            tyrosine, f_obs.set(), d_target_d_f_calc, 0, FCalcMethod.TAAM
+        )
+        assert len(n_built) == 1
+
     @pytest.mark.parametrize("site", [True, False])
     @pytest.mark.parametrize("adp", [False, "iso", "aniso"])
     @pytest.mark.parametrize("oc", [True, False])
