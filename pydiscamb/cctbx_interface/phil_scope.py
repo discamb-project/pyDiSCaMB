@@ -5,8 +5,7 @@ from libtbx.phil import scope_extract
 
 from pydiscamb.taam_parameters import get_default_databank
 
-pydiscamb_master_params = iotbx.phil.parse(
-    f"""
+pydiscamb_master_params = iotbx.phil.parse(f"""
     taam 
     .help = Transferrable Aspherical Atom Model (TAAM)-specific parameters
     {{
@@ -27,8 +26,7 @@ pydiscamb_master_params = iotbx.phil.parse(
             .help = Path to TAAM parameter bank file
             .expert_level = 2
     }}
-"""
-)
+""")
 
 
 def scope_to_taam_dict(scope: scope_extract) -> dict[str, Any]:

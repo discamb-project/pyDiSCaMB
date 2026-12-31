@@ -41,11 +41,11 @@ class DiscambWrapperCached(DiscambWrapper):
         if cache is None:
             return super().__new__(cls)
         return cache
-    
+
     @classmethod
     def clear_cache(cls):
         """
-        Clear the cache of DiscambWrappers. 
+        Clear the cache of DiscambWrappers.
         Wrappers held by other objects can still work, but cannot be found in the cache.
         """
         cls.__cache.clear()
