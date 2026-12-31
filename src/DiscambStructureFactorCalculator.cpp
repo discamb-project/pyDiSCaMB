@@ -4,8 +4,51 @@
 #include "atom_assignment.hpp"
 #include "discamb/CrystalStructure/StructuralParametersConverter.h"
 
+#ifndef _WIN32
+#include <dlfcn.h>
+#include <unistd.h>
+#if defined(_OPENMP) && !defined(__NVCOMPILER)
+// The function that starts a parallel region depends on the compiler
+#if defined(__clang__) || defined(__INTEL_COMPILER)
+extern "C" void __kmpc_fork_call(void *, int, void *, ...);
+#define START_PARALLEL_REGION __kmpc_fork_call
+#elif defined(__GNUC__)
+extern "C" void GOMP_parallel(void (*)(void *), void *, unsigned, unsigned);
+#define START_PARALLEL_REGION GOMP_parallel
+#endif
+#endif
+#endif
+
 using namespace discamb;
 using namespace std;
+
+#ifndef _WIN32
+// Process that loaded this module; a different pid means we were forked.
+static const pid_t module_pid = getpid();
+
+// Can a forked process use several OpenMP threads? The LLVM and Intel runtimes
+// start new threads there. The GNU and NVIDIA runtimes hang if the parent
+// process has already used several threads. Other runtimes were not tested, so
+// the answer for them is no.
+static bool threads_work_after_fork() {
+#ifdef START_PARALLEL_REGION
+    // The compiler does not decide which runtime is used: Conda, for example,
+    // can replace the GNU runtime with the LLVM one. kmp_set_blocktime exists
+    // only in the LLVM and Intel runtimes. __kmpc_fork_call would not be
+    // enough, because the NVIDIA runtime has it too.
+    Dl_info info;
+    if (!dladdr(reinterpret_cast<void *>(&START_PARALLEL_REGION), &info))
+        return false;
+    void *runtime = dlopen(info.dli_fname, RTLD_LAZY | RTLD_NOLOAD);
+    if (!runtime) return false;
+    const bool known = dlsym(runtime, "kmp_set_blocktime") != nullptr;
+    dlclose(runtime);
+    return known;
+#else
+    return false;
+#endif
+}
+#endif
 
 DiscambStructureFactorCalculator::DiscambStructureFactorCalculator(
     nlohmann::json calculator_parameters, Crystal crystal,
@@ -33,6 +76,7 @@ DiscambStructureFactorCalculator::~DiscambStructureFactorCalculator() {
 
 vector<complex<double>> DiscambStructureFactorCalculator::f_calc() {
     if (mStale) {
+        limit_threads_after_fork();
         mFcalc.resize(hkl.size());
         vector<bool> count_atom_contribution(crystal.atoms.size(), true);
         mCalculator->calculateStructureFactors(
@@ -40,6 +84,14 @@ vector<complex<double>> DiscambStructureFactorCalculator::f_calc() {
         mStale = false;
     }
     return mFcalc;
+}
+
+void DiscambStructureFactorCalculator::limit_threads_after_fork() {
+#ifndef _WIN32
+    if (getpid() == module_pid) return;
+    static const bool several_threads = threads_work_after_fork();
+    if (!several_threads) mCalculator->setN_threads(1);
+#endif
 }
 
 vector<FCalcDerivatives> DiscambStructureFactorCalculator::d_f_calc_d_params() {
@@ -54,6 +106,7 @@ vector<FCalcDerivatives> DiscambStructureFactorCalculator::d_f_calc_d_params() {
 
 FCalcDerivatives DiscambStructureFactorCalculator::d_f_calc_hkl_d_params(
     int h, int k, int l) {
+    limit_threads_after_fork();
     FCalcDerivatives out;
     out.hkl = {h, k, l};
     vector<bool> count_atom_contribution(crystal.atoms.size(), true);
@@ -74,6 +127,7 @@ DiscambStructureFactorCalculator::selected_d_target_d_params(
     vector<complex<double>> d_target_d_f_calc, bool site, bool adp,
     bool occupancy, bool fp) {
     assert(hkl.size() == d_target_d_f_calc.size());
+    limit_threads_after_fork();
     mFcalc.resize(hkl.size());
     vector<TargetFunctionAtomicParamDerivatives> out;
     out.resize(crystal.atoms.size());

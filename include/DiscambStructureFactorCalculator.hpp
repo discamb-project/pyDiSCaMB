@@ -42,6 +42,7 @@ class DiscambStructureFactorCalculator {
         discamb::Crystal crystal, nlohmann::json calculator_parameters);
 
    private:
+    void limit_threads_after_fork();
     nlohmann::json mParams;
     discamb::SfCalculator *mCalculator;
     discamb::StructuralParametersConverter mConverter;

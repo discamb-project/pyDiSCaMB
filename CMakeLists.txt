@@ -64,6 +64,7 @@ python_add_library(_cpp_module MODULE
 )
 target_link_libraries(_cpp_module PRIVATE pybind11::headers)
 target_link_libraries(_cpp_module PRIVATE OpenMP::OpenMP_CXX)
+target_link_libraries(_cpp_module PRIVATE ${CMAKE_DL_LIBS})
 target_link_libraries(_cpp_module PUBLIC discamb)
 target_include_directories(_cpp_module PRIVATE lib/pybind11_json/include)
 # For some reason, the include directories are not propagated when linking
