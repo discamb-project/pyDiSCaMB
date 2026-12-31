@@ -92,9 +92,9 @@ class TestCctbxObjects:
         )
 
         # Checking all, but only the first will be different
-        assert not pytest.approx(res1.d_target_d_site_frac()) == list(
-            res2.d_target_d_site_frac()
-        )
+        grads1 = list(res1.d_target_d_site_frac().as_double())
+        grads2 = list(res2.d_target_d_site_frac().as_double())
+        assert grads1 != pytest.approx(grads2)
 
     def test_fcalc_init(self, tyrosine):
         f_obs = tyrosine.structure_factors(d_min=1.7).f_calc()
