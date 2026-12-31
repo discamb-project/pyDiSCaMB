@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 def _concat_scatterer_labels(xrs: "structure") -> str:
     return "".join(s.label for s in xrs.scatterers())
 
+
 class DiscambWrapper(PythonInterface, FactoryMethodsMixin):
 
     atom_type_assignment: "dict[str, tuple[str, str]]"
